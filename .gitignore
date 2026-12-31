@@ -1,0 +1,4 @@
+__pycache__/
+release/sound/
+release/preview/*.mp4
+release/*.zip
