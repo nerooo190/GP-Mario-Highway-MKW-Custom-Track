@@ -18,7 +18,8 @@ Mehrspieler: das Spiel lädt `beginner_course_d.szs`; dafür kann dieselbe SZS u
 
 ## Technik
 
-- 3 Runden, ca. 148.000 Einheiten pro Runde, 28 Itemboxen, 84 CPU-Punkte, 58 Checkpoints (12 Key), 20 Respawns, 3 Eröffnungskameras
+- 3 Runden, ca. 149.000 Einheiten pro Runde, 28 Itemboxen, 84 CPU-Punkte, 58 Checkpoints (12 Key), 20 Respawns, 3 Eröffnungskameras
+- 45.654 Dreiecke, 28 Texturen, Alpha-Vegetation, gebackenes Sonnenlicht und Schatten
 - Animiert (CHR0/SRT0): Windräder, Boote, Möwen, Meer, Wasserfall, Boostfelder
 
 ## Neu bauen

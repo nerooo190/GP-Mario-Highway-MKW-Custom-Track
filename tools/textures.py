@@ -105,6 +105,96 @@ r[96:160] = C('fff6e2'); r[104:152] = C('ffcf6a'); save('tunnel', r)
 n = noise(S, S, (2, 2), 14, 2); r = mix('a7794c', 'dcb27c', noise(S, S, (24, 4), 15, 3)); r[np.arange(S) % 32 < 5] *= .6; save('trunk', r)
 r = mix('1f8a45', '63cf4f', noise(S, S, (4, 32), 16, 3)); v = np.abs(np.arange(S) - 128); r[v < 6] = C('c8e86a'); save('leaf', r)
 r = np.full((16, 16, 3), 255.); save('plain', r)
+# ---------------------------------------------------------------- high detail set
+def saveA(n, rgb, a): Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.where(a > .5, 255, 0)]).astype(np.uint8), 'RGBA').save(f'{O}/{n}.png')
+def spk(w, h, seed, amp): return (np.random.default_rng(seed).random((h, w, 1)) - .5) * amp
+def cracks(w, h, n, seed, r_, dark=.72):
+    r = np.random.default_rng(seed); m = np.ones((h, w), np.float32)
+    for _ in range(n):
+        p = r.random(2) * [w, h]; a = r.random() * 6.28
+        for _ in range(22): q = p + 9 * np.array([np.cos(a), np.sin(a)]); cv2.line(m, tuple(int(v) for v in p), tuple(int(v) for v in q), dark, 1, cv2.LINE_AA); p = q; a += r.normal() * .55
+    return r_ * m[..., None]
+W2 = 512; big, mid_, fine = noise(W2, W2, (4, 4), 31, 4), noise(W2, W2, (24, 24), 32, 3), noise(W2, W2, (96, 96), 33, 2)
+yy2, xx2 = np.mgrid[0:W2, 0:W2] / W2
+def lane(r, cx, hw, col, m=1.0): k = ss(hw + .003, hw, np.abs(xx2 - cx)) * m * (.72 + .28 * (fine > .35)); return r * (1 - k[..., None]) + C(col) * k[..., None]
+r = mix('838c9b', 'b0b8c4', .5 * big + .3 * mid_ + .2 * fine) + spk(W2, W2, 34, 26)
+for cx in (.17, .27, .45, .55, .73, .83): r *= (1 - .10 * np.exp(-((xx2 - cx) / .022) ** 2) * (.5 + big))[..., None]   # tyre wear
+r = cracks(W2, W2, 5, 35, r); r = lane(lane(r, .035, .011, 'fffdf0'), .965, .011, 'fffdf0')
+for cx in (.345, .655): r = lane(r, cx, .0075, 'ffd24a', ((yy2 > .1) & (yy2 < .62)).astype(float))
+r[:4] *= .78; r[4:6] *= 1.06; save('road', r)
+r = mix('a3b0bc', 'd2dbe1', .5 * big + .3 * mid_ + .2 * fine) + spk(W2, W2, 36, 16); r = lane(lane(lane(r, .04, .015, '12a3a3'), .96, .015, '12a3a3'), .5, .0075, 'ffffff', ((yy2 > .1) & (yy2 < .62)).astype(float))
+r[:9] = C('4b5a68'); r[2:7:2] = C('8b98a5'); r[250:253] *= .86; save('deck', r)
+# strata rock with lit ledges
+h_ = .5 * noise(W2, W2, (3, 14), 41, 5) + .3 * noise(W2, W2, (9, 9), 42, 5) + .2 * noise(W2, W2, (40, 26), 43, 3); g = np.clip(.5 + 9 * (h_ - np.roll(h_, -3, 0)) + 5 * (h_ - np.roll(h_, 3, 1)), 0, 1); r = mix('9a5f45', 'eeb98c', np.clip(1.7 * h_ - .35, 0, 1)) * (.62 + .62 * g[..., None]); save('rock', cracks(W2, W2, 12, 44, r, .6))
+h_ = noise(W2, W2, (14, 14), 45, 5); g = .5 + 6 * (h_ - np.roll(h_, 2, 0)); r = mix('2f8a34', '93d858', np.clip(1.5 * (.5 * h_ + .5 * big) - .25, 0, 1)); rr = np.random.default_rng(46)
+for _ in range(5200): x0, y0 = rr.integers(0, W2, 2); c = C(['3f9f3c', '7fcf4e', 'a9e368', '2f7f34'][rr.integers(4)]); cv2.line(r, (int(x0), int(y0)), (int(x0 + rr.integers(-3, 4)), int(y0 - rr.integers(4, 10))), c.tolist(), 1)
+save('grass', r * (.8 + .4 * np.clip(g, 0, 1))[..., None])
+rip = np.sin((yy2 * 26 + 1.1 * noise(W2, W2, (4, 4), 47, 3) * 6) * 2 * np.pi * 1.0); r = mix('e2be7e', 'fff1c4', np.clip(.45 + .22 * rip * ss(.35, .7, big) + .4 * (mid_ - .5), 0, 1)) + spk(W2, W2, 48, 18); save('sand', r)
+# palm frond (alpha): u along the leaf, v across
+fw, fh = 256, 128; ss4 = 4; im = Image.new('L', (fw * ss4, fh * ss4), 0); co = Image.new('RGB', (fw * ss4, fh * ss4), '#2f9a3c'); d, dc = ImageDraw.Draw(im), ImageDraw.Draw(co); rr = np.random.default_rng(51)
+for i in range(44):
+    t = (i + .5) / 44; x0 = (t * .93 + .02) * fw; L_ = (58 * np.sin(np.pi * min(1, t * .85 + .16)) ** .75 + 4)
+    for sd in (-1, 1):
+        x1, y1 = x0 + L_ * .62 + 6, 64 + sd * L_; q = [(x0 - 3.2, 64), (x0 + 3.6, 64), (x0 + L_ * .42 + 5, 64 + sd * L_ * .62), (x1, y1), (x0 + L_ * .25 - 1, 64 + sd * L_ * .55)]; q = [(a * ss4, b * ss4) for a, b in q]; d.polygon(q, fill=255); g = rr.random(); dc.polygon(q, fill=tuple(int(v) for v in C('1f8238') * (1 - g) + C('6cd052') * g)); dc.line([q[0], q[3]], fill='#a4e36a', width=3)
+d.rectangle([0, 61 * ss4, fw * ss4 * .96, 67 * ss4], fill=255); dc.rectangle([0, 61 * ss4, fw * ss4, 67 * ss4], fill='#c9e873'); saveA('frond', np.array(co.resize((fw, fh), Image.LANCZOS), float), np.array(im.resize((fw, fh), Image.LANCZOS)) / 255)
+# leafy clump and flowering shrub (alpha)
+def clump(n, seed, cols, flowers=None, count=420, S_=256, low=False):
+    r = np.random.default_rng(seed); im = Image.new('L', (S_ * 2, S_ * 2), 0); co = Image.new('RGB', (S_ * 2, S_ * 2), cols[0]); d, dc = ImageDraw.Draw(im), ImageDraw.Draw(co); P_ = []
+    while len(P_) < count:
+        x, y = r.random(2) * 2 - 1; rad = np.hypot(x, y * (1.0 if not low else .9)); edge = .80 + .10 * np.sin(np.arctan2(y, x) * 7 + seed) + .06 * np.sin(np.arctan2(y, x) * 13)
+        if rad < edge: P_.append((x, y))
+    P_.sort(key=lambda q: -q[1] + .5 * r.random())
+    for k, (x, y) in enumerate(P_):
+        cx, cy = (x * .5 + .5) * S_ * 2, (y * .5 + .5) * S_ * 2; a = r.random() * 6.28; l, w = 26 + 14 * r.random(), 10 + 5 * r.random(); e = np.array([np.cos(a), np.sin(a)]); f = np.array([-e[1], e[0]]); c0 = np.array([cx, cy]); q = [tuple(c0 - e * l), tuple(c0 + f * w), tuple(c0 + e * l), tuple(c0 - f * w)]; b = np.clip(.5 - .45 * y + .25 * (r.random() - .5), 0, 1); col = tuple(int(v) for v in C(cols[0][1:]) * (1 - b) + C(cols[1][1:]) * b); d.polygon(q, fill=255); dc.polygon(q, fill=col)
+        if flowers and r.random() < .13:
+            fc = flowers[r.integers(len(flowers))]
+            for j in range(5): t = j * 1.257; dc.ellipse([cx + 9 * np.cos(t) - 8, cy + 9 * np.sin(t) - 8, cx + 9 * np.cos(t) + 8, cy + 9 * np.sin(t) + 8], fill=fc)
+            dc.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill='#ffe27a'); d.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], fill=255)
+    saveA(n, np.array(co.resize((S_, S_), Image.LANCZOS), float), np.array(im.resize((S_, S_), Image.LANCZOS)) / 255)
+clump('foliage', 61, ('#1d6a34', '#8fdc5a')); clump('shrub', 62, ('#1f7436', '#7fd257'), ('#ff5f7e', '#ff8a3d', '#ffffff', '#ff4fa3'), 380, 256, True)
+# beach grass (alpha)
+im = Image.new('L', (512, 256), 0); co = Image.new('RGB', (512, 256), '#5aa845'); d, dc = ImageDraw.Draw(im), ImageDraw.Draw(co); rr = np.random.default_rng(63)
+for _ in range(150):
+    x = rr.integers(16, 496); h_ = rr.integers(90, 240); b = rr.normal() * 46; q = [(x - 6, 256), (x + b * .35 - 3, 256 - h_ * .6), (x + b, 256 - h_), (x + b * .35 + 5, 256 - h_ * .6), (x + 6, 256)]; d.polygon(q, fill=255); g = rr.random(); dc.polygon(q, fill=tuple(int(v) for v in C('4f9f3f') * (1 - g) + C('d3e07c') * g))
+saveA('tuft', np.array(co.resize((256, 128), Image.LANCZOS), float), np.array(im.resize((256, 128), Image.LANCZOS)) / 255)
+# pennant string (alpha)
+im = Image.new('L', (512, 128), 0); co = Image.new('RGB', (512, 128), '#fff6e2'); d, dc = ImageDraw.Draw(im), ImageDraw.Draw(co); d.rectangle([0, 4, 512, 14], fill=255); dc.rectangle([0, 0, 512, 16], fill='#fff6e2')
+for i in range(8): q = [(i * 64 + 5, 12), (i * 64 + 59, 12), (i * 64 + 32, 122)]; d.polygon(q, fill=255); dc.polygon([(i * 64, 12), (i * 64 + 64, 12), (i * 64 + 32, 128)], fill=['#ff6f59', '#ffd24a', '#17a5a5', '#fff6e2'][i % 4])
+saveA('pennant', np.array(co.resize((256, 64), Image.LANCZOS), float), np.array(im.resize((256, 64), Image.LANCZOS)) / 255)
+# facade 512: 4x4 bays with shutters, balconies, stucco relief
+st = (238 + 16 * (mid_ - .5) + 10 * (fine - .5))[..., None].repeat(3, 2); im = Image.fromarray(np.clip(st, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im); rr = np.random.default_rng(71)
+for j in range(4):
+    y0 = j * 128; d.rectangle([0, y0, 512, y0 + 6], fill='#fffaf0'); d.rectangle([0, y0 + 7, 512, y0 + 9], fill='#b9ad9a')
+    for i in range(4):
+        x0 = i * 128; sc_ = ['#2a8f94', '#d9654c', '#3f6fae', '#4f9a5b'][(i + j) % 4]; bal = (i + j) % 2 == 0; top, bot = y0 + 24, y0 + (112 if bal else 92)
+        d.rectangle([x0 + 34, top - 6, x0 + 94, bot + 4], fill='#fffaf0'); d.rectangle([x0 + 40, top, x0 + 88, bot], fill='#2c5a72'); d.polygon([(x0 + 40, bot), (x0 + 40, top + 34), (x0 + 74, top), (x0 + 88, top), (x0 + 88, top + 12)], fill='#79bfd4'); d.line([x0 + 64, top, x0 + 64, bot], fill='#fffaf0', width=4); d.line([x0 + 40, top + 28, x0 + 88, top + 28], fill='#fffaf0', width=3)
+        for sx_ in (x0 + 14, x0 + 96):
+            d.rectangle([sx_, top - 2, sx_ + 18, bot], fill=sc_)
+            for q in range(top + 4, bot - 3, 7): d.line([sx_ + 3, q, sx_ + 15, q], fill='#24434a', width=2)
+        if bal:
+            d.rectangle([x0 + 8, y0 + 112, x0 + 120, y0 + 120], fill='#d8cbb5'); d.rectangle([x0 + 8, y0 + 120, x0 + 120, y0 + 123], fill='#93866f')
+            for q in range(x0 + 12, x0 + 120, 9): d.line([q, y0 + 88, q, y0 + 112], fill='#34454f', width=2)
+            d.line([x0 + 10, y0 + 87, x0 + 119, y0 + 87], fill='#34454f', width=4)
+        else:
+            d.rectangle([x0 + 32, y0 + 96, x0 + 96, y0 + 103], fill='#a5623f')
+            for q in range(x0 + 34, x0 + 96, 7): d.ellipse([q - 5, y0 + 86 + rr.integers(0, 4), q + 6, y0 + 98], fill=['#ff5f7e', '#ffd24a', '#4fae4b'][rr.integers(3)])
+im.resize((256, 256), Image.LANCZOS).save(f'{O}/house.png')
+# ground floor shops
+im = Image.new('RGB', (512, 128), '#efe4d0'); d = ImageDraw.Draw(im); nm = ['SURF', 'GELATO', 'CAFE', 'FISH']; aw = [('#ff6f59', '#fff6e2'), ('#17a5a5', '#fff6e2'), ('#ffb347', '#fff6e2'), ('#3f6fae', '#fff6e2')]
+for i in range(4):
+    x0 = i * 128; d.rectangle([x0 + 6, 44, x0 + 122, 122], fill='#274a5a'); d.polygon([(x0 + 6, 122), (x0 + 6, 80), (x0 + 50, 44), (x0 + 84, 44)], fill='#5fa9bf'); d.rectangle([x0 + 82, 50, x0 + 116, 128], fill='#8a4f33'); d.rectangle([x0 + 88, 56, x0 + 110, 92], fill='#8fd0dc'); d.rectangle([x0 + 6, 2, x0 + 122, 22], fill='#123a4a'); text(d, (x0 + 64, 12), nm[i], 18, '#ffe9b0')
+    for k in range(8): d.polygon([(x0 + 4 + k * 15, 24), (x0 + 19 + k * 15, 24), (x0 + 19 + k * 15, 46), (x0 + 11 + k * 15, 53), (x0 + 4 + k * 15, 46)], fill=aw[i][k % 2])
+save('shop', np.array(im))
+# roof tiles, steel panels
+r = np.zeros((S, S, 3)) + 60; rr = np.random.default_rng(73)
+for j in range(9):
+    for i in range(-1, 9): x0 = i * 32 + (j % 2) * 16; c = C('d9614a') * (.78 + .34 * rr.random()); cv2.ellipse(r, (x0 + 16, j * 32 - 6), (15, 34), 0, 0, 180, c.tolist(), -1, cv2.LINE_AA); cv2.ellipse(r, (x0 + 13, j * 32 - 6), (5, 28), 0, 0, 180, (c * 1.16).clip(0, 255).tolist(), -1, cv2.LINE_AA)
+save('roof', r)
+r = mix('e4e9ec', 'ffffff', noise(S, S, (6, 6), 74, 4)) * (1 - .10 * noise(S, S, (30, 2), 75, 3)[..., None])
+for q in (0, 128): r[q:q + 4] *= .62; r[q + 4:q + 6] *= 1.05; r[:, q:q + 3] *= .72
+for y0 in (12, 116, 140, 244):
+    for x0 in range(14, 256, 24): cv2.circle(r, (x0, y0), 3, (150, 160, 168), -1, cv2.LINE_AA); cv2.circle(r, (x0 - 1, y0 - 1), 1, (255, 255, 255), -1)
+save('steel', r)
 # sky dome: u azimuth, v 0 = zenith .. 1 = below horizon
 w, h = 1024, 512; v = np.linspace(0, 1, h)[:, None].repeat(w, 1); t = np.clip(v / .62, 0, 1)
 sky = mix('1f6fd6', 'bfeaf7', t ** 1.6)

@@ -24,7 +24,7 @@ for fn in ('vrcorn_model', 'course_model'):
             ix.append(q)
         ix = np.vstack(ix); assert len(vp) > ix[:, 0].max() and len(vc) > ix[:, 1].max() and len(vt) > ix[:, 2].max()
         ma = MT[mi][1]; tr = ma + U(ma + 0x30); off = len(blob); blob += vp[ix[:, 0]].astype('<f4').tobytes() + vt[ix[:, 2]].astype('<f4').tobytes() + vc[ix[:, 1]].tobytes()
-        scene['meshes'].append(dict(sky=fn[0] == 'v', off=off, n=len(ix), mat=MT[mi][0], tex=st(tr + U(tr)), wrap=[U(tr + 0x18), U(tr + 0x1c)], bone=bones[bi][0], t=bt[bones[bi][0]]))
+        scene['meshes'].append(dict(sky=fn[0] == 'v', off=off, n=len(ix), mat=MT[mi][0], tex=st(tr + U(tr)), alpha=b'\x61\xf3\x1e\xff\x80' in d[ma + 0x460:ma + 0x5e0], wrap=[U(tr + 0x18), U(tr + 0x1c)], bone=bones[bi][0], t=bt[bones[bi][0]]))
     for n, o in R['Textures(NW4R)'].items():
         t = bytearray(d[o:o + U(o + 4)]); struct.pack_into('>i', t, 12, 0); struct.pack_into('>I', t, 0x14, 0); open(f'{out}/{n}.tex0', 'wb').write(t); subprocess.run(['wimgt', 'decode', f'{out}/{n}.tex0', '-o', '--no-mipmaps', '--dest', f'{out}/{n}.png'], check=True, stdout=subprocess.DEVNULL); scene['tex'][n] = n + '.png'
     def ev(o, L):  # hermite keyframes -> one value per frame

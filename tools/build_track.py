@@ -36,7 +36,7 @@ def halfw(s): return 2100 + 250 * rngw(LEN - 4000, LEN, s) + 250 * rngw(0, 5000,
 def shw(s): return 1300 * (1 - rngw(*BRI, s)) * (1 - .55 * rngw(*TUN, s)) * (1 - .55 * rngw(*PIER, s))
 inb = lambda s, r: (r[0] - 1 <= s < r[1] - 1)
 # ================================================================ shading
-SUN = A([.42, .78, .46]); SUN /= np.linalg.norm(SUN); AMB, SUNC = A([.50, .56, .68]), A([.60, .53, .41])
+SUN = A([.42, .78, .46]); SUN /= np.linalg.norm(SUN); AMB, SUNC = A([.56, .61, .72]), A([.56, .50, .38]); ALPHA = ('frond', 'foliage', 'shrub', 'tuft', 'pennant')
 class Grp:
     def __init__(s, name, tex, bone=0): s.name, s.tex, s.bone, s.q, s.t = name, tex, bone, [], []
 G = {}
@@ -101,13 +101,13 @@ def ground(x, z):
     T = np.where(ins, hin, hout); bd, _ = BT.query(q); bay = (1 - ss(4500, 8800, bd)); T = T * (1 - bay) - 900 * bay
     c0 = halfw(s) + shw(s) + 250; w = ss(0, 4200, d - c0); br = rngw(BRI[0] + 900, BRI[1] - 900, s, 900)
     return np.where(d < 14000, (yr - 170) * (1 - w) + T * w, T) * (1 - br) + T * br, d, s, c0
-GS = 1250; gx = np.arange(-34000, 40001, GS); gz = np.arange(-38000, 30001, GS); X, Z = np.meshgrid(gx, gz); H, D, S_, C0 = ground(X, Z)
+GS = 1150; gx = np.arange(-34000, 40001, GS); gz = np.arange(-38000, 30001, GS); X, Z = np.meshgrid(gx, gz); H, D, S_, C0 = ground(X, Z)
 corr = (D < C0 - 1500) & ~((S_ > BRI[0] + 1500) & (S_ < BRI[1] - 1500)); V3 = np.stack([X, H, Z], -1).astype(float)
 nn = np.cross(np.gradient(V3, axis=0), np.gradient(V3, axis=1)); nn /= np.linalg.norm(nn, axis=2, keepdims=True); 
 Q = lambda a: np.stack([a[:-1, :-1], a[1:, :-1], a[1:, 1:], a[:-1, 1:]], 2).reshape((-1, 4) + a.shape[2:])
 qp, qn, qc = Q(V3), Q(nn), Q(corr); keep = ~qc.all(1) & (qp[..., 1].max(1) > -160); steep = qn[..., 1].mean(1); hm = qp[..., 1].mean(1)
 kind = np.where((steep < .80) | (hm > 3300), 2, np.where(hm < 360, 1, 0))
-for i, (tx, sc_) in enumerate((('grass', 2200), ('sand', 2600), ('rock', 3400))):
+for i, (tx, sc_) in enumerate((('grass', 2400), ('sand', 2800), ('rock', 4200))):
     m = keep & (kind == i); p = qp[m]; uv = p[..., [0, 2]] / sc_ if i < 2 else np.stack([(p[..., 0] + p[..., 2]) / sc_, -p[..., 1] / sc_], -1)
     add(tx, p, uv, nrm=qn[m], tint=(1, 1, 1) if i != 1 else (1.0, .97, .92))
 # sea: fine near the coast, coarse far away
@@ -135,7 +135,7 @@ def road(ss_, tex, lat, dv, h=0, U=None, tint=(1, 1, 1)):
     else: strip(tex, R, U, -ss_ / dv, nrm=nr, tint=tint, cast=tex == 'deck')
 LAT = np.linspace(-1, 1, 9)
 for m, tx, dv in ((~isbr & ~ispi & ~istu, 'road', 2200), (istu, 'road', 2200), (isbr, 'deck', 2200), (ispi & ~isch, 'planks', 1100)):
-    for r_ in runs(m): road(r_, tx, LAT, dv, U=(LAT + 1) * 2 if tx == 'planks' else None)
+    for r_ in runs(m): L_ = LAT if tx == 'deck' else LAT[::2]; road(r_, tx, L_, dv, U=(L_ + 1) * 2 if tx == 'planks' else None)
 for r_ in runs(~isch): hw = halfw(r_); kstrip(at(r_[:, None].repeat(3, 1), np.stack([-hw, 0 * hw, hw], 1)), 0x00)
 for side in (-1, 1):
     a = np.ones(N, bool)
@@ -188,31 +188,33 @@ off = A([-9500, -7200, -5200, -3700, -2000, 0, 2000, 3700, 5200, 7200, 9500], fl
 outer = np.stack([at(r_, x * (.42 + .58 * ed), 0) for x in off], 1); outer[..., 1] += np.where(np.abs(off) < 9000, 2650 + (hgt - 2650) * (.35 + .65 * ed)[:, None], -900) if False else (hgt[None] * (.75 + .25 * ed)[:, None]) + (vn(outer[..., 0], outer[..., 2], 1900, 5) - .5) * 900 * ed[:, None]
 for tx, a_, b_ in (('rock', 0, 3), ('grass', 3, 7), ('rock', 7, 10)): strip(tx, outer[:, a_:b_ + 1][:, ::-1][:, ::-1], np.arange(b_ - a_ + 1) * .7, r_ / 3000, smooth=True)
 for e, d_ in ((0, 1), (-1, -1)):
-    lip2 = inner[e] * .86 + outer[e] * .14; q = np.stack([inner[e], lip2], 0); add('plain', np.stack([q[0, :-1], q[0, 1:], q[1, 1:], q[1, :-1]], 1)[:, ::d_], np.zeros(2), tint=(1, .52, .43), cast=False)
+    lip2 = inner[e] * .86 + outer[e] * .14; q = np.stack([inner[e], lip2], 0); add('steel', np.stack([q[0, :-1], q[0, 1:], q[1, 1:], q[1, :-1]], 1)[:, ::d_], [[(0, 0), (1, 0), (1, .5), (0, .5)][::d_]] * 10, tint=(1, .97, .92), cast=False, light=A([.96, .90, .82]))
     q = np.stack([lip2, outer[e]], 0); add('rock', np.stack([q[0, :-1], q[0, 1:], q[1, 1:], q[1, :-1]], 1)[:, ::d_], np.stack([q[0, :-1], q[0, 1:], q[1, 1:], q[1, :-1]], 1)[:, ::d_][..., [0, 1]] / 3000)
 for s0 in np.arange(TUN[0] + 1920, TUN[1] - 500, 1920):
     for sd in (-1, 1): h_ = tan(s0); box('plain', at(s0, sd * (halfw(s0) + shw(s0) - 90), 1050), (60, 130, 620), np.arctan2(h_[0], h_[2]), light=A([1, .92, .62]))
 # =============================================================== bridge
-r_ = np.append(np.arange(BRI[0], BRI[1], DS), BRI[1]); o = halfw(r_) + 130; und = np.stack([at(r_, o, -20), at(r_, o * .8, -420), at(r_, -o * .8, -420), at(r_, -o, -20)], 1); strip('plain', und[:, ::-1], np.zeros(4), r_ * 0, tint=(.80, .88, .92))
+r_ = np.append(np.arange(BRI[0], BRI[1], DS), BRI[1]); o = halfw(r_) + 130; und = np.stack([at(r_, o, -20), at(r_, o * .8, -420), at(r_, -o * .8, -420), at(r_, -o, -20)], 1); strip('steel', und[:, ::-1], [0, .5, 3.5, 4], r_ / 1000, tint=(.86, .93, .96))
 mid = (BRI[0] + BRI[1]) / 2; PY = [BRI[0] + (BRI[1] - BRI[0]) * .30, BRI[0] + (BRI[1] - BRI[0]) * .70]
 for s0 in PY:
     y0 = P0(s0)[1]; t = tan(s0); yaw = np.arctan2(t[0], t[2]); W0 = halfw(s0) + 420
     tops = []
     for sd in (-1, 1):
-        a_, b_ = at(s0, sd * (W0 + 250)), at(s0, sd * (W0 - 500)); a_[1] = -500; b_[1] = y0 + 6200; tube('plain', [a_, a_ * .5 + b_ * .5, b_], [420, 340, 240], 4, tint=(1, .96, .88)); tops.append(b_)
+        a_, b_ = at(s0, sd * (W0 + 250)), at(s0, sd * (W0 - 500)); a_[1] = -500; b_[1] = y0 + 6200; tube('steel', [a_ + (b_ - a_) * k_ for k_ in (0, .25, .5, .75, .97)], [430, 390, 340, 290, 240], 8, (4, 8), tint=(1, .97, .92)); tube('plain', [a_ + (b_ - a_) * k_ for k_ in (.965, .97, 1.03, 1.035)], [240, 300, 300, 20], 8, tint=(1, .52, .43)); tube('plain', b_ + np.outer([230, 330, 430], [0, 1, 0]), [30, 110, 20], 7, light=A([1, .45, .35])); tops.append(b_)
         for j in range(1, 7):
             for dr in (-1, 1): 
-                e = at(s0 + dr * j * 950, sd * (halfw(s0) + 60), 330); p = b_ - A([0, 250 + 260 * (6 - j), 0]); tube('plain', [p, e], 26, 3, tint=(1, .47, .38))
-    for h_ in (3300, 6000): box('plain', (tops[0] + tops[1]) / 2 * [1, 0, 1] + [0, y0 + h_, 0], (2 * W0 - 700, 330, 330), yaw, tint=(1, .52, .43), bottom=True)
+                e = at(s0 + dr * j * 950, sd * (halfw(s0) + 60), 330); p = b_ - A([0, 250 + 260 * (6 - j), 0]); tube('plain', [p, e], 24, 3, light=A([.95, .42, .34]))
+    for h_ in (3300, 6000): box('steel', (tops[0] + tops[1]) / 2 * [1, 0, 1] + [0, y0 + h_, 0], (2 * W0 - 700, 420, 360), yaw, (8, .5), tint=(1, .56, .47), bottom=True)
 for s0 in np.arange(BRI[0] + 1500, BRI[1] - 800, 3000):
     if min(abs(s0 - PY[0]), abs(s0 - PY[1])) > 1400: q = P0(s0); t = tan(s0); box('plain', (q[0], (q[1] - 400) / 2 - 300, q[2]), (2600, q[1] + 200, 500), np.arctan2(t[0], t[2]), tint=(.86, .9, .92))
 # ================================================================= props
 def gy(x, z): return float(ground(A([float(x)]), A([float(z)]))[0][0])
 def palm(p, h=1500, seed=0):
-    r = np.random.default_rng(seed); a = r.random() * 6.28; b = h * (.10 + .16 * r.random()); u = np.linspace(0, 1, 4); path = p + np.stack([np.cos(a) * b * u ** 2, h * u, np.sin(a) * b * u ** 2], 1); tube('trunk', path, 85 - 40 * u, 4, (1, 3)); top = path[-1]; nl = 7
+    r = np.random.default_rng(seed); a = r.random() * 6.28; b = h * (.12 + .20 * r.random()); u = np.linspace(0, 1, 5); path = p + np.stack([np.cos(a) * b * u ** 2, h * u, np.sin(a) * b * u ** 2], 1); path[0, 1] -= 60; tube('trunk', path[[0, 1, 2, 4]], [120, 78, 62, 58], 5, (1, 5)); top = path[-1]; nl = 8
+    for j in range(2): t = a + j * 2.6; tube('plain', top + A([np.cos(t) * 62, -40, np.sin(t) * 62]) + np.outer([-48, 40], [0, 1, 0]), [48, 40], 3, tint=(.52, .34, .18))
     for i in range(nl):
-        t = a + i * 2 * np.pi / nl + r.random() * .3; d = A([np.cos(t), 0, np.sin(t)]); s_ = A([-d[2], 0, d[0]]); L_ = 780 + 220 * r.random(); w = A([70, 215, 0]); u = A([0, .5, 1]); c_ = top + d * (u * L_)[:, None] + A([0, 1, 0]) * (L_ * (.38 * u - .95 * u ** 2.2))[:, None]
-        R = np.stack([c_ - s_ * w[:, None] - [0, 1, 0] * w[:, None] * .45, c_, c_ + s_ * w[:, None] - [0, 1, 0] * w[:, None] * .45], 1); n_ = np.zeros_like(R); n_[..., 1] = .8; n_ += d * .35; g_ = .82 + .25 * r.random(); strip('leaf', R, [0, .5, 1], u, nrm=n_ / np.linalg.norm(n_, axis=2, keepdims=True), tint=A([g_, 1, g_]) * .98)
+        up = i % 3 == 0; t = a + i * 2 * np.pi / nl + r.random() * .25; d = A([np.cos(t), 0, np.sin(t)]); s_ = A([-d[2], 0, d[0]]); L_ = (930 + 260 * r.random()) * (.86 if up else 1); w = A([150, 270, 260, 150]); u = A([0, .34, .68, 1]); k1, k2 = (.95, 1.05) if up else (.52, 1.08)
+        c_ = top + d * (L_ * (u - .12 * u ** 2))[:, None] + A([0, 1, 0]) * (L_ * (k1 * u - k2 * u ** 2))[:, None]; dn = A([0, 1, 0]) * w[:, None] * .52
+        R = np.stack([c_ - s_ * w[:, None] - dn, c_, c_ + s_ * w[:, None] - dn], 1); n_ = np.zeros_like(R); n_[..., 1] = .85; n_ += d * .4; g_ = .84 + .22 * r.random(); sh_ = np.linspace(.78, 1.05, 4)[:, None, None] * A([g_, 1, g_]); strip('frond', R, u[:, None].repeat(3, 1), A([0, .5, 1])[None].repeat(4, 0), nrm=n_ / np.linalg.norm(n_, axis=2, keepdims=True), tint=np.broadcast_to(sh_, R.shape))
 def clear(p, m=500):
     d, i = T2.query(p[[0, 2]]); s = SP[i]; return d > halfw(s) + shw(s) + m and d > 0
 def spot(s, o, m=350):
@@ -224,24 +226,39 @@ for i, s in enumerate(np.arange(800, LEN, 1500)):
         if rng.random() < dens * .82:
             o = halfw(s) + shw(s) + 550 + 900 * rng.random(); p = spot(s, sd * o)
             if p is not None: palm(p, 1300 + 700 * rng.random(), i * 2 + (sd > 0)); npalm += 1
-def tree(p, h, seed):   # round broadleaf bush/tree for the hills
-    r = np.random.default_rng(seed); tube('trunk', [p - [0, 60, 0], p + [0, h * .5, 0]], [90, 60], 5); g = .75 + .25 * r.random(); u = np.linspace(-.95, 1, 5); tube('grass', p + [0, h * .72, 0] + np.outer(u, [0, h * .36, 0]), h * .36 * np.sqrt(np.clip(1.02 - u ** 2, .02, 1)), 7, (2, 2), tint=(g, 1, g))
+def cards(tex, cen, w, h, n, seed, tint=(1, 1, 1), dark=.62):
+    """crossed alpha cards with spherical normals"""
+    r = np.random.default_rng(seed); a0 = r.random() * 3.14
+    for j in range(n):
+        a = a0 + j * np.pi / n; e = A([np.cos(a), 0, np.sin(a)]); q = A([cen - e * w / 2 - [0, h / 2, 0], cen + e * w / 2 - [0, h / 2, 0], cen + e * w / 2 + [0, h / 2, 0], cen - e * w / 2 + [0, h / 2, 0]]); nr = q - cen + [0, h * .35, 0]; nr /= np.linalg.norm(nr, axis=1, keepdims=True); t = np.outer([dark, dark, 1, 1], tint); add(tex, [q], [[(0, 1), (1, 1), (1, 0), (0, 0)]], nrm=nr[None], tint=t[None])
+def tree(p, h, seed):
+    r = np.random.default_rng(seed); tube('trunk', p + np.outer([-60, h * .35, h * .62], [0, 1, 0]), [120, 80, 45], 5, (1, 3)); g = A([.86 + .2 * r.random(), 1, .82 + .2 * r.random()]); a = r.random() * 6
+    cards('foliage', p + [0, h * .80, 0], h * .95, h * .72, 3, seed, g)
+    for j in range(3): t = a + j * 2.09; cards('foliage', p + A([np.cos(t) * h * .27, h * (.58 + .07 * j), np.sin(t) * h * .27]), h * .66, h * .52, 2, seed + j, g * .95)
 nt = 0
 for i in range(900):
     p = A([rng.uniform(-22000, 26000), 0, rng.uniform(-27000, 16000)]); y = gy(p[0], p[2])
-    if nt < 46 and y > 420 and clear(p, 900) and T2.query(p[[0, 2]])[0] < 8500 and not inb(SP[T2.query(p[[0, 2]])[1]], (TUN[0] - 3000, TUN[1] + 3000)): p[1] = y; tree(p, 1200 + 800 * rng.random(), i); nt += 1
+    if nt < 60 and y > 420 and clear(p, 900) and T2.query(p[[0, 2]])[0] < 8500 and not inb(SP[T2.query(p[[0, 2]])[1]], (TUN[0] - 3000, TUN[1] + 3000)): p[1] = y; tree(p, 1200 + 800 * rng.random(), i); nt += 1
 PAST = [(1, .72, .66), (1, .90, .62), (.70, .92, .86), (.78, .84, 1), (1, .97, .90), (.98, .78, .88)]
 def house(p, yaw, w, d, h, i):
-    box('house', p + [0, h / 2 - 100, 0], (w, h, d), yaw, (max(1, round(w / 1100)) * .5, max(1, round(h / 900)) * .5), PAST[i % 6]); cc, s_ = np.cos(yaw), np.sin(yaw); X_, Z_ = A([cc, 0, -s_]) * (w / 2 + 90), A([s_, 0, cc]) * (d / 2 + 90); t = p + [0, h - 100, 0]; a_, b_, c_, d_ = t - X_ - Z_, t + X_ - Z_, t + X_ + Z_, t - X_ + Z_; r1, r2 = t - X_ * .55 + [0, h * .28 + 150, 0], t + X_ * .55 + [0, h * .28 + 150, 0]; rt = (.93, .45, .33) if i % 3 else (.25, .60, .62)
-    add('plain', [[d_, c_, r2, r1], [b_, a_, r1, r2]], np.zeros(2), tint=rt); add('plain', [[c_, b_, r2], [a_, d_, r1]], np.zeros(2), tint=rt)
+    cc, s_ = np.cos(yaw), np.sin(yaw); X1, Z1 = A([cc, 0, -s_]), A([s_, 0, cc]); g0 = 560; fl = max(2, round((h - g0) / 420)); h = g0 + fl * 420; bw, bd = max(2, round(w / 420)) / 4, max(2, round(d / 420)) / 4; o_ = (i % 4) / 4
+    def ring(y0, y1, gx, tex, vt, vb, tint, ur):
+        c_ = [p - X1 * (w / 2 + gx) - Z1 * (d / 2 + gx), p + X1 * (w / 2 + gx) - Z1 * (d / 2 + gx), p + X1 * (w / 2 + gx) + Z1 * (d / 2 + gx), p - X1 * (w / 2 + gx) + Z1 * (d / 2 + gx)]
+        for k_ in range(4): a_, b_ = c_[(k_ + 1) % 4], c_[k_]; u_ = (bw if k_ % 2 == 0 else bd) * ur; add(tex, [[a_ + [0, y0, 0], b_ + [0, y0, 0], b_ + [0, y1, 0], a_ + [0, y1, 0]][::1]], [[(o_, vb), (o_ + u_, vb), (o_ + u_, vt), (o_, vt)]], tint=tint)
+        return c_
+    ring(-500, 0, 30, 'plain', 0, 0, (.72, .68, .62), 1); ring(0, g0, 0, 'shop', 0, 1, (1, 1, 1), 1); ring(g0, h, 0, 'house', 0, fl / 4, PAST[i % 6], 1)
+    ring(g0 - 30, g0 + 30, 45, 'plain', 0, 0, (1, .97, .9), 1); ring(h - 40, h + 40, 70, 'plain', 0, 0, (1, .97, .9), 1)
+    e = 130; a_, b_, c_, d_ = [p + [0, h + 40, 0] + X1 * sx * (w / 2 + e) + Z1 * sz * (d / 2 + e) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; rh = 420 + 90 * (i % 3); r1, r2 = p + [0, h + 40 + rh, 0] - X1 * w * .26, p + [0, h + 40 + rh, 0] + X1 * w * .26; rt = (1, 1, 1) if i % 3 else (.50, .92, 1.0); U_ = w / 700; V_ = 1.3
+    add('roof', [[d_, c_, r2, r1], [b_, a_, r1, r2]], [[(0, V_), (U_, V_), (U_ * .76, 0), (U_ * .24, 0)]] * 2, tint=rt); add('roof', [[c_, b_, r2], [a_, d_, r1]], [[(0, V_), (d / 700, V_), (d / 1400, 0)]] * 2, tint=rt)
+    q = p + X1 * w * .24 + Z1 * d * .20 + [0, h + rh * .75, 0]; box('plain', q, (150, 420, 150), yaw, tint=(.86, .60, .50)); box('plain', q + [0, 220, 0], (200, 50, 200), yaw, tint=(1, .97, .9))
 i = 0
 for s in np.concatenate([np.arange(sc[17] - 3000, LEN, 1900), np.arange(2800, 9500, 1900)]):
     for row in (0, 1):
         p = spot(s + row * 700, halfw(s) + shw(s) + 1500 + row * 2300, 900); t = tan(s)
-        if p is not None: house(p, np.arctan2(t[0], t[2]), 1300 + 300 * rng.random(), 1300, 1500 + 1100 * rng.random() + row * 900, i); i += 1
+        if p is not None: house(p, np.arctan2(t[0], t[2]) + np.pi / 2, 1680 if i % 2 else 1260, 1260, 1500 + 1100 * rng.random() + row * 900, i); i += 1
 def umbrella(p, i):
-    tube('plain', [p, p + [0, 420, 0]], 14, 3, tint=(1, 1, .95)); t = np.linspace(0, 2 * np.pi, 9); q = p + [0, 380, 0] + np.stack([np.cos(t) * 330, 0 * t, np.sin(t) * 330], 1); c1 = [(1, .45, .36), (.12, .68, .68), (1, .72, .25)][i % 3]
-    for j in range(8): add('plain', [[q[j + 1], q[j], p + [0, 560, 0]]], np.zeros(2), tint=c1 if j % 2 else (1, .97, .9))
+    tube('plain', [p, p + [0, 420, 0]], 14, 3, tint=(1, 1, .95)); t = np.linspace(0, 2 * np.pi, 11); q = p + [0, 380, 0] + np.stack([np.cos(t) * 330, 0 * t, np.sin(t) * 330], 1); c1 = [(1, .45, .36), (.12, .68, .68), (1, .72, .25)][i % 3]
+    for j in range(10): add('plain', [[q[j + 1], q[j], p + [0, 560, 0]]], np.zeros(2), tint=c1 if j % 2 else (1, .97, .9))
     box('plain', p + [420, 40, 0], (260, 40, 620), i, tint=(1, .97, .9))
 nu = 0
 for s in np.concatenate([np.arange(1200, sc[3], 900), np.arange(LEN - 7000, LEN, 900)]):
@@ -259,9 +276,28 @@ for i in range(N):
     if abs(curv[i]) > 1 / 9500 and s - last > 1450 and not inb(s, TUN) and not inb(s, BRI):
         turn = -np.sign(curv[i]); sd = -turn; last = s; p = at(s, sd * (halfw(s) + shw(s) - 40), 380); d = -tan(s) * .75 - right(s) * sd * .66; d /= np.linalg.norm(d); x = np.cross([0, 1, 0], d); w = 1000; q = A([p - x * w / 2, p + x * w / 2, p + x * w / 2, p - x * w / 2]); q[2:, 1] += 500; uv = [(0, 1), (1, 1), (1, 0), (0, 0)] if turn < 0 else [(1, 1), (0, 1), (0, 0), (1, 0)]; add('arrow', [q], [uv], light=A([1, 1, 1]))
 print('palms', npalm, 'trees', nt, 'umbrellas', nu)
+ns = ng = 0
+for s in np.arange(300, LEN, 620):
+    for sd in (-1, 1):
+        if inb(s, TUN) or inb(s, BRI) or rng.random() < .22: continue
+        o = halfw(s) + shw(s) + 330 + 130 * rng.random(); p = at(s, sd * o); y = gy(p[0], p[2]); 
+        if not clear(p, 150): continue
+        p[1] = max(y, P0(s)[1] - 170); sea_ = P0(s)[2] > -1500 and sd < 0
+        if sea_ or rng.random() < .25: cards('tuft', p + [0, 200, 0], 560, 440, 2, ns, (1, 1, 1), .8); ng += 1
+        else: cards('shrub', p + [0, 270, 0], 780, 640, 2, ns, (1, 1, 1), .72)
+        ns += 1
+def lamp(s, sd):
+    r = right(s); p = at(s, sd * (halfw(s) + shw(s) + 180)); q = -r * sd; tube('steel', [p - [0, 300, 0], p + [0, 160, 0], p + [0, 200, 0], p + [0, 1500, 0]], [75, 70, 38, 30], 5, (1, 4), tint=(.30, .62, .66)); a = np.linspace(0, np.pi * .62, 4); arc_ = p + [0, 1500, 0] + np.outer(300 * (1 - np.cos(a)), q) + np.outer(300 * np.sin(a), [0, 1, 0]); tube('steel', arc_, 28, 3, (1, 1), tint=(.30, .62, .66)); e = arc_[-1]; tube('plain', e + np.outer([40, -20, -60], [0, 1, 0]), [30, 120, 130], 5, tint=(.25, .55, .6)); tube('plain', e + np.outer([-60, -100, -125], [0, 1, 0]), [105, 80, 5], 5, light=A([1, .96, .78]))
+for i, s in enumerate(np.concatenate([np.arange(900, sc[2], 2400), np.arange(sc[17] - 1500, LEN - 800, 2400), np.arange(BRI[0] + 700, BRI[1], 2400)])):
+    for sd in (-1, 1): lamp(s, sd)
+for s in (FIN - 3200, FIN + 2300, FIN + 4600):   # pennant strings between tall masts
+    w_ = halfw(s) + shw(s) + 200; m_ = [at(s, sd * w_) for sd in (-1, 1)]
+    for q in m_: tube('steel', [q - [0, 300, 0], q + [0, 2250, 0]], [60, 36], 6, (1, 5)); tube('plain', q + np.outer([2230, 2300, 2370], [0, 1, 0]), [10, 80, 10], 6, tint=(1, .78, .25))
+    x_ = np.linspace(-w_, w_, 13); dr = 2180 - 420 * (1 - (x_ / w_) ** 2); tp_ = np.stack([at(s, a, b) for a, b in zip(x_, dr)]); strip('pennant', np.stack([tp_, tp_ - [0, 300, 0]], 1), np.stack([np.linspace(0, 3, 13)] * 2, 1), A([0, 1])[None].repeat(13, 0), light=A([.98, .98, .98]))
+print('shrubs', ns - ng, 'grass tufts', ng)
 # start gate
 hw0 = halfw(FIN) + shw(FIN) + 60; t = tan(FIN); yaw = np.arctan2(t[0], t[2]); y0 = P0(FIN)[1]
-for sd in (-1, 1): p = at(FIN, sd * hw0); tube('plain', [p - [0, 200, 0], p + [0, 2500, 0]], [260, 200], 8, tint=(1, .97, .9)); tube('plain', p + [0, 2500, 0] + np.outer([0, 150, 330, 480], [0, 1, 0]), [300, 380, 300, 20], 8, tint=(1, .78, .25))
+for sd in (-1, 1): p = at(FIN, sd * hw0); tube('steel', p + np.outer([-200, 0, 260, 300, 2380, 2420, 2500], [0, 1, 0]), [340, 340, 320, 215, 190, 270, 270], 10, (4, 6), tint=(1, .97, .92)); tube('plain', p + np.outer([900, 910, 1150, 1160], [0, 1, 0]), [206, 226, 224, 202], 10, tint=(1, .48, .40)); tube('plain', p + [0, 2500, 0] + np.outer([0, 150, 330, 480], [0, 1, 0]), [300, 380, 300, 20], 8, tint=(1, .78, .25))
 n_ = 13; o = np.linspace(-hw0, hw0, n_); arc = 1750 + 480 * (1 - (o / hw0) ** 2)
 for sg in (-1, 1):
     b_ = np.stack([at(FIN + sg * 90, x, h) for x, h in zip(o, arc)]); tt = b_ + [0, 820, 0]; R = np.stack([b_, tt], 1); U = np.linspace(0, 1, n_); U = U if sg < 0 else 1 - U; strip('banner', R[:, ::-sg], U[:, None].repeat(2, 1), A([1, 0])[None, ::-sg].repeat(n_, 0), light=A([1, 1, 1]) if sg < 0 else A([.85, .85, .9]))
@@ -277,12 +313,14 @@ tube('plain', LH + np.outer([4240, 4330, 4330], [0, 1, 0]) + [[0, 0, 0], [0, 0, 
 wf = at(TUN[1] + 5200, -(halfw(0) + 4300)); wy = P0(TUN[1] + 5200)[1]; r0 = right(TUN[1] + 5200); t0 = tan(TUN[1] + 5200); base = max(gy(wf[0], wf[2]), wy - 300)
 cl = [wf - r0 * d_ + t0 * o_ + A([0, h_, 0]) for h_ in (0, 1) for d_, o_ in ((0, 0),)]
 g_ = np.linspace(-3200, 3200, 9); hh = A([600, 2100, 3000, 3300, 3350, 3300, 2900, 1900, 500]); dp = A([-900, -300, 0, 250, 300, 250, 0, -300, -900]); ft = np.stack([wf - r0 * x + t0 * o_ for x, o_ in zip(dp, g_)]) * [1, 0, 1]
-rows = np.stack([ft + [0, 1, 0] * A([wy - 700])[:, None], ft - r0 * 150 + np.outer(wy + hh * .6, [0, 1, 0]), ft - r0 * 500 + np.outer(wy + hh, [0, 1, 0]), ft - r0 * 3200 + np.outer(wy - 900 + 0 * hh, [0, 1, 0])], 1); strip('rock', rows[:, ::-1], A([2.6, 1.3, .9, 0])[::-1], g_ / 2600, smooth=False)
+rows = np.stack([ft + [0, 1, 0] * A([wy - 700])[:, None], ft - r0 * 150 + np.outer(wy + hh * .6, [0, 1, 0]), ft - r0 * 500 + np.outer(wy + hh, [0, 1, 0]), ft - r0 * 3200 + np.outer(wy - 900 + 0 * hh, [0, 1, 0])], 1); rows[:, :3] += (np.random.default_rng(8).random((9, 3, 3)) - .5) * [420, 260, 420]; strip('rock', rows[:, ::-1], A([2.0, 1.0, .7, 0])[::-1], g_ / 3200, smooth=True)
+for j_ in range(7): q_ = rows[1 + j_, 2] + [0, 170, 0]; cards('foliage', q_ + (-r0 * 350), 820, 620, 2, 950 + j_)
 fr = np.stack([wf + r0 * (60 + 40) + t0 * o_ for o_ in (-900, 0, 900)]) * [1, 0, 1]; R = np.stack([fr + [0, wy + 3250, 0] - r0 * 350, fr + [0, wy + 1900, 0] + r0 * 30, fr + [0, wy - 100, 0] + r0 * 260, fr + [0, wy - 500, 0] + r0 * 300], 0); strip('fall', R, [0, 1, 2], [0, .8, 1.9, 2.2], light=A([.96, 1, 1]))
 pb = [wf + r0 * 260 + t0 * o_ for o_ in (-1000, -500, 0, 500, 1000)]; pc = wf + r0 * 750; pl = max(gy(q[0], q[2]) for q in pb + [pc, pc + r0 * 500]) + 60
 th = np.linspace(0, 2 * np.pi, 15); ring = np.stack([pc + t0 * 1700 * np.cos(a_) + r0 * 1050 * np.sin(a_) for a_ in th]); ring[:, 1] = pl
 add('water', [[ring[i_ + 1], ring[i_], pc * [1, 0, 1] + [0, pl, 0]] for i_ in range(14)], [[(np.cos(th[i_ + 1]) * .6, np.sin(th[i_ + 1]) * .4), (np.cos(th[i_]) * .6, np.sin(th[i_]) * .4), (0, 0)] for i_ in range(14)], light=A([.95, 1, 1]))
-strip('rock', np.stack([ring + (ring - pc * [1, 0, 1] - [0, pl, 0]) * k_ + A([0, h_, 0]) for k_, h_ in ((0, -10), (.06, 110), (.16, 90), (.32, -900))]), th * .8, [0, .2, .4, 1])
+strip('rock', np.stack([ring + (ring - pc * [1, 0, 1] - [0, pl, 0]) * k_ + A([0, h_, 0]) for k_, h_ in ((0, -10), (.05, 90), (.14, 60), (.42, -330), (.75, -900))]) + (np.random.default_rng(5).random((5, 14, 1)) * 170 * A([0, .15, .6, 1, 1])[:, None, None])[:, list(range(14)) + [0]] * A([1, .5, 1]), th * .8, [0, .15, .3, .7, 1.2], smooth=True)
+for j_ in range(9): a_ = 3.5 + j_ * .75; q_ = pc + t0 * 2300 * np.cos(a_) + r0 * 1500 * np.sin(a_); q_[1] = max(gy(q_[0], q_[2]), pl - 380) + 250; cards('shrub' if j_ % 2 else 'foliage', q_, 900, 700, 2, 900 + j_)
 for i_, q in enumerate(pb): tube('foam', q * [1, 0, 1] + np.outer([pl - 60, pl + 90, pl + 200, pl + 260], [0, 1, 0]), [330, 300, 190, 10], 7, light=A([1, 1, 1]))
 def cone(tex, p, rad, h, n, sd, tint=(1, 1, 1), k=3):
     r = np.random.default_rng(sd); u = np.linspace(0, 1, k + 1); th = np.linspace(0, 2 * np.pi, n + 1); w = r.random((k + 1, n)) * .35 + .8; w = np.concatenate([w, w[:, :1]], 1); R = p + np.stack([np.cos(th)[None] * w * rad * (1 - u[:, None] ** 1.5 * .93), (u[:, None] * h * w ** (u[:, None] < 1)) - 200, np.sin(th)[None] * w * rad * (1 - u[:, None] ** 1.5 * .93)], -1); strip(tex, R[:, ::-1], np.linspace(0, 6, n + 1), u * 2, tint=tint)
@@ -342,7 +380,7 @@ for g in G.values():
             p, n = d['p'], d['n']
             if d['l'] is not None: cc = np.broadcast_to(d['l'], p.shape) * d['c']
             else:
-                nd = n @ SUN; nd = np.where(g.tex in ('leaf',), np.abs(nd) * .55 + .45, np.clip(nd, 0, 1)); sh = shadow(p + n * 60) if g.bone == 0 and len(p) else 1
+                nd = n @ SUN; nd = np.clip(nd, 0, 1) if g.tex not in ALPHA else np.abs(nd) * .5 + .5; sh = shadow(p + n * 60) if g.bone == 0 and len(p) else 1
                 hemi = (.78 + .22 * n[..., 1:2]); cc = d['c'] * (AMB * hemi + SUNC * (nd * sh)[..., None])
             pos.append(p.reshape(-1, 3)); uv.append(d['uv'].reshape(-1, 2)); col.append(np.clip(cc, 0, 1).reshape(-1, 3)); ix.append(np.arange(n0, n0 + p.shape[0] * p.shape[1])); n0 += p.shape[0] * p.shape[1]
     pos, uv, col = np.vstack(pos), np.vstack(uv), np.vstack(col); pos = np.round(pos, 1) + 0.; uv = np.round(uv, 3) + 0.; ci = np.c_[(col * 63).round() * 255 / 63, np.full(len(col), 255)].round().astype(np.uint8)
@@ -351,10 +389,11 @@ for g in G.values():
     shapes.append(dict(name=g.name, mat=tx, bone=g.bone, pos=up, clr=uc, uv=uu, quads=I[np.concatenate(idxq)] if idxq else np.zeros((0, 3), int), tris=I[np.concatenate(idxt)] if idxt else np.zeros((0, 3), int)))
 for s in shapes: s['mat'] = USED.index(s['mat'])
 tpl = {n[:-4]: open(f'{HERE}/template/{n}', 'rb').read() for n in os.listdir(f'{HERE}/template') if n.endswith('.bin')}
+am = tpl['mat_tex'].replace(b'\x61\xf3\x3f\x00\x00', b'\x61\xf3\x1e\xff\x80'); assert am != tpl['mat_tex']; tpl['mat_alpha'] = am[:0x1c] + b'\0' + am[0x1d:]
 NM = dict(plain=0, sky=0); FM = dict(sky='rgb565', plain='rgb565'); cache = OUT + '/../texcache'; os.makedirs(cache, exist_ok=True)
 def tw(n): return n, M.tex_writer(n, M.encode_tex(f'{TEX}/{n}.png', FM.get(n, 'cmpr'), NM.get(n, 4), cache))
 ex = np.vstack([s['pos'] for s in shapes if s['bone'] == 0]); ex = [*ex.min(0), *ex.max(0)]; info = {}
-def w_course(B): info['faces'] = M.write_mdl0(B, 'course', BON, [(t, t, 'mat_tex', 1, 1, 1 if t == 'plain' else 5) for t in USED], shapes, tpl, ex)[1]
+def w_course(B): info['faces'] = M.write_mdl0(B, 'course', BON, [(t, t, 'mat_alpha' if t in ALPHA else 'mat_tex', 1, 1, 1 if t == 'plain' else 5) for t in USED], shapes, tpl, ex)[1]
 SRT = dict(water=(1, 1), boost=(0, 8), fall=(0, -10))
 F = {}
 F['course_model.brres'] = M.write_brres({'3DModels(NW4R)': [('course', w_course)], 'Textures(NW4R)': [tw(t) for t in USED], 'AnmTexSrt(NW4R)': [('course', lambda B: M.write_srt0(B, 'course', LP, SRT))], 'AnmChr(NW4R)': [('course', lambda B: M.write_chr0(B, 'course', LP, CHR))]})

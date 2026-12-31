@@ -240,7 +240,7 @@ def write_kcl(path, tris, flags):
     raw = P('>4If3f3I3If', a, bb, c, d, 300, *mn, 0xffff0000, 0xffff0000, 0xffff0000, 16, 0, 0, 250)
     raw += p0 + n0 + T + P('>IHH', 0x80000002, 0, 0) + P('>H', 0) * 2
     open(path + '.raw', 'wb').write(raw)
-    subprocess.run(['wkclt', 'encode', path + '.raw', '-o', '--dest', path, '--kcl', 'new'], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(['wkclt', 'encode', path + '.raw', '-o', '--dest', path, '--kcl', 'new,small'], check=True, stdout=subprocess.DEVNULL)
     os.remove(path + '.raw')
 
 def write_kmp(path, S):
